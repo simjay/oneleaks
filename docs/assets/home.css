@@ -144,3 +144,11 @@ body:has(.redaction-example) .md-header {
     padding-top: 4px;
   }
 }
+
+@media (max-width: 600px) {
+  .md-typeset:has(> h1#quickstart) .tabbed-block pre > code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    padding-inline-end: 40px;
+  }
+}

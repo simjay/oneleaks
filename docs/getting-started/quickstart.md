@@ -2,101 +2,111 @@
 
 ## Install
 
-```bash
-pip install oneleaks
-```
+Use Python 3.11 or newer.
 
-Add the MCP server if you want agent runtimes to call oneleaks directly:
+=== "Standard"
 
-```bash
-pip install "oneleaks[mcp]"
-```
+    ```bash
+    pip install oneleaks
+    ```
 
-Or from source:
+=== "With MCP server"
 
-```bash
-git clone https://github.com/simjay/oneleaks && cd oneleaks
-pip install -e ".[mcp]"
-```
+    ```bash
+    pip install "oneleaks[mcp]"
+    ```
 
-Requires Python 3.11 or newer.
+=== "From source"
+
+    ```bash
+    git clone https://github.com/simjay/oneleaks
+    cd oneleaks
+    pip install -e ".[mcp]"
+    ```
 
 ## Your first scan
 
 === "CLI"
 
     ```bash
-    oneleaks scan .
+    echo 'alice@example.com' | oneleaks scan -
     ```
 
-    Exit codes: `0` clean, `1` findings, `2` error. That's what makes it usable in CI.
+    ```text title="Scan output"
+    [low] email (email) at <text>:1 -- a***@example.com
+
+    1 finding: 1 low
+    ```
+
+    This scan exits with `1` because it found an email. A clean scan exits with `0`. An error exits with `2`.
 
 === "Python"
 
     ```python
     import oneleaks
 
-    text = "OPENAI_API_KEY=sk-proj-" + "a" * 20 + "\nemail=alice@example.com"
-    result = oneleaks.scan(text)
-
-    result.safe      # False
-    result.risk      # "critical"
-    result.findings  # list[Finding]
+    result = oneleaks.scan("alice@example.com")
+    print(result.findings[0].preview)
     ```
 
-A `Finding` never carries the raw value. You get a masked `preview` like `sk-p****789`, plus an HMAC `fingerprint` for recognizing repeats.
+    ```text title="Masked preview"
+    a***@example.com
+    ```
+
+    Here, `result.safe` is `False` and `result.risk` is `"low"`.
+
+Each finding carries a masked preview and an HMAC fingerprint for recognizing repeated values.
 
 ## Scanning files and directories
 
+Run `oneleaks scan .` to scan the current directory. In Python, pass a `Path` to read from disk and a string to scan literal text.
+
 ```python
 from pathlib import Path
+import oneleaks
 
-oneleaks.scan(Path("config.yaml"))   # one file
-oneleaks.scan(Path("."))             # whole tree
+oneleaks.scan(Path("config.yaml"))  # contents of one file
+oneleaks.scan(Path("."))            # files in the current directory tree
+oneleaks.scan("config.yaml")        # the literal text config.yaml
 ```
 
-!!! warning "A `str` is always content, never a path"
-
-    `oneleaks.scan("config.yaml")` scans those eleven characters. It does **not** open the file.
-
-    Wrap filesystem input in `Path(...)`. Guessing whether a string is a path or a payload would silently read files when you meant to scan text.
-
-Directory scans skip binary files, files larger than 10 MiB, and directories such as `.git/`, `node_modules/`, and `.venv/`. Passing a file path directly reads that file regardless of size. For lockfiles, oneleaks skips the generic-assignment and entropy detectors. The full list is in [Configuration](configuration.md#fields).
+Directory scans skip binary files, files larger than 10 MiB, and directories such as `.git/`, `node_modules/`, and `.venv/`. An explicit file path bypasses the size limit. See [Configuration](configuration.md#fields) for the directory defaults and the detectors skipped for lockfiles.
 
 ## Sanitizing
 
-One call redacts secrets and PII together:
-
 ```python
-text = "key=sk-proj-" + "a" * 20 + " ssn=123-45-6789 mail alice@example.com and alice@example.com"
+import oneleaks
 
+text = (
+    "From: alice@example.com\n"
+    "Reply-To: alice@example.com\n"
+    "key=sk-proj-" + "a" * 20
+)
 print(oneleaks.sanitize(text).text)
-# key=<OPENAI_API_KEY_1> ssn=<SSN_1> mail <EMAIL_1> and <EMAIL_1>
 ```
 
-Two things to notice:
+```text title="Sanitized output"
+From: <EMAIL_1>
+Reply-To: <EMAIL_1>
+key=<OPENAI_API_KEY_1>
+```
 
-- **Placeholders are typed**, so the redacted text still says what *kind* of value was there.
-- **A repeated value reuses its placeholder**, so the text stays coherent.
+Both email headers reuse `<EMAIL_1>`. The API key gets its own typed placeholder. To restore the original values later, see [reversible sanitization](../guides/sanitization.md#reversible-sanitization).
 
-To recover the originals later, see the reversible-mapping workflow in [Sanitization](../guides/sanitization.md).
-
-## Scanning git
+## Scanning Git
 
 ```python
-oneleaks.git.scan_changed()  # working-tree changes + untracked files
-oneleaks.git.scan_staged()   # staged content, which can differ from disk
-oneleaks.git.scan_history()  # commits, including secrets since removed
+import oneleaks
+
+oneleaks.git.scan_changed()  # working-tree changes and untracked files
+oneleaks.git.scan_staged()   # content staged for the next commit
+oneleaks.git.scan_history()  # committed changes, including values deleted later
 ```
-
-`scan_changed()` is the core agent loop: scan after every edit, act on findings before continuing.
-
-`scan_history()` catches what the others structurally cannot. A secret committed last year and deleted since is still in the repo.
 
 ## Next steps
 
-- [CLI Reference](../guides/cli.md): every command and flag
-- [Configuration](configuration.md): `.oneleaks.yaml`
-- [Baselines](configuration.md#baselines): adopt oneleaks on a repo that already has findings
-- [Custom Rules](../guides/rules.md): extend detection without forking
-- [MCP Server](../guides/mcp.md): expose scan and sanitize to an agent
+- [CLI reference](../guides/cli.md) lists commands, flags, and exit codes.
+- [Configuration](configuration.md) describes project settings in `.oneleaks.yaml`.
+- [Baselines](configuration.md#baselines) let you report new findings in a repository with existing ones.
+- [Custom rules](../guides/rules.md) extend detection with your own patterns.
+- [MCP server](../guides/mcp.md) exposes scanning and sanitization to an agent.
