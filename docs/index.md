@@ -1,20 +1,12 @@
 # Scan and redact secrets and personal data
 
-Check a change before committing it, or redact a log before sharing it.
-It runs locally with Python 3.11 or later.
+Scan a Git change before committing, or redact a log before sharing it. oneleaks runs locally on Python 3.11 or later.
 
 [Install oneleaks](getting-started/quickstart.md){ .md-button .md-button--primary }
 [How scanning works](advanced/architecture.md)
 {: .home-actions }
 
 <figure class="redaction-example" markdown="1">
-
-```python title="Python"
-from pathlib import Path
-from oneleaks import sanitize
-
-print(sanitize(Path("input.json")).text)
-```
 
 <div class="redaction-pair" markdown="1">
 
@@ -33,6 +25,13 @@ print(sanitize(Path("input.json")).text)
 ```
 
 </div>
+
+```python title="Python"
+from pathlib import Path
+from oneleaks import sanitize
+print(sanitize(Path("input.json")).text)
+```
+
 </figure>
 
 ## What it finds
