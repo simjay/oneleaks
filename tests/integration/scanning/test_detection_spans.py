@@ -90,6 +90,16 @@ def test_form_and_assignment_value_boundaries(template):
     assert oneleaks.sanitize(template % value).text == template % "<GENERIC_CREDENTIAL_1>"
 
 
+def test_password_redaction_preserves_identical_search_term():
+    value = "Winter.River47"
+    prefix = f"q={value}&password="
+    text = f"{prefix}{value}&mode=read"
+
+    (finding,) = oneleaks.scan(text).findings
+    assert (finding.start, finding.end) == (len(prefix), len(prefix) + len(value))
+    assert oneleaks.sanitize(text).text == f"{prefix}<GENERIC_CREDENTIAL_1>&mode=read"
+
+
 @pytest.mark.parametrize("template", ["%s", 'db="%s"', '"%s"'])
 def test_apostrophe_in_uri_userinfo(template):
     url = "postgres://svc:Apricot'947!@localhost/db"
