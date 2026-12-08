@@ -46,7 +46,7 @@ def _result(finding: Finding) -> dict:
         ],
     }
     if finding.fingerprint:
-        # Lets GitHub track one finding across runs instead of reopening it.
+        # Stable across runs when the caller configures a persistent fingerprint key.
         result["partialFingerprints"] = {"oneleaksFingerprint/v1": finding.fingerprint}
     return result
 

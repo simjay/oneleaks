@@ -124,6 +124,7 @@ class Rule:
     # Higher wins when two rules match the same span. Provider-specific/structured
     # rules should rank above generic patterns, which rank above entropy-only rules.
     priority: int = 0
+    scope: str = "text"
 
 
 class PythonRule:

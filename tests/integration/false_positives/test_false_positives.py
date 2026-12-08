@@ -71,7 +71,7 @@ class TestWhyThoseFilesAreClean:
         for text in (
             "def f(username: bytes | str, password: bytes | str) -> str:",
             "username, password = get_auth_from_url(proxy)",
-            "secret: 'shhhh, very secret'",
+            "description: 'shhhh, very secret'",
             "markup = '<label for=\"password\">Password</label>'",
         ):
             assert oneleaks.scan(text).findings == [], text

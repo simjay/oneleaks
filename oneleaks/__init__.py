@@ -1,6 +1,7 @@
 """oneleaks: a lightweight, pure-Python sensitive-data scanner and sanitizer."""
 
 from oneleaks import git
+from oneleaks.api import sanitize, scan
 from oneleaks.config import Config
 from oneleaks.errors import ConfigError, OneleaksError, ScanError
 from oneleaks.models import (
@@ -14,10 +15,9 @@ from oneleaks.models import (
     ScanResult,
     Severity,
 )
-from oneleaks.sanitizer import desanitize, sanitize
-from oneleaks.scanner import scan
+from oneleaks.output.sanitizer import desanitize
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "Category",

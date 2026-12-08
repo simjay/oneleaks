@@ -1,4 +1,4 @@
-from oneleaks.detectors import (
+from oneleaks.detection.detectors import (
     entropy_candidates,
     generic_assignment_candidates,
     shannon_entropy,

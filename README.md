@@ -6,7 +6,7 @@
 [![PyPI](https://img.shields.io/pypi/v/oneleaks?style=flat-square)](https://pypi.org/project/oneleaks/)
 [![Python](https://img.shields.io/pypi/pyversions/oneleaks?style=flat-square)](https://pypi.org/project/oneleaks/)
 [![CI](https://img.shields.io/github/actions/workflow/status/simjay/oneleaks/ci.yml?branch=main&label=ci&style=flat-square)](https://github.com/simjay/oneleaks/actions/workflows/ci.yml)
-[![Docs](https://img.shields.io/readthedocs/oneleaks?style=flat-square)](https://oneleaks.readthedocs.io/)
+[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-blue?style=flat-square)](https://simjay.github.io/oneleaks/)
 [![License](https://img.shields.io/pypi/l/oneleaks?style=flat-square)](LICENSE)
 [![Ruff](https://img.shields.io/badge/code_style-ruff-261230?style=flat-square)](https://github.com/astral-sh/ruff)
 
@@ -32,7 +32,7 @@ secrets = [f for f in result.findings if f.category == "secret"]
 pii     = [f for f in result.findings if f.category == "pii"]
 ```
 
-It is lightweight and pure-Python, designed to run anywhere Python runs: agent workflows, pre-commit hooks, CI, and embedded pipelines. No external binary, no ML models, and no network calls required. The one exception is `git` itself, used only by `oneleaks.git`.
+It is lightweight and pure-Python, designed to run anywhere Python runs: agent workflows, pre-commit hooks, CI, and embedded pipelines. No external binary, no ML models, and no network calls required. The one exception is `git` itself, invoked by the Git input reader for `oneleaks.git`.
 
 ## Install
 
@@ -120,7 +120,7 @@ Exit codes: `0` clean, `1` findings detected, `2` execution/configuration error.
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/simjay/oneleaks
-    rev: v0.1.0
+    rev: v0.2.0
     hooks:
       - id: oneleaks          # staged content
       # - id: oneleaks-files  # the files this commit touches
@@ -130,7 +130,7 @@ repos:
 ## GitHub Actions
 
 ```yaml
-- uses: simjay/oneleaks@v0.1.0
+- uses: simjay/oneleaks@v0.2.0
   with:
     args: "."
     sarif-file: results.sarif
@@ -145,7 +145,7 @@ repos:
 oneleaks-mcp
 ```
 
-Exposes `scan_text`, `scan_path`, `sanitize_text`, `desanitize_text` as MCP tools over stdio, for agent runtimes to call directly. See [docs/guides/mcp.md](https://oneleaks.readthedocs.io/en/latest/guides/mcp/).
+Exposes `scan_text`, `scan_path`, `sanitize_text`, `desanitize_text` as MCP tools over stdio, for agent runtimes to call directly. See [docs/guides/mcp.md](https://simjay.github.io/oneleaks/guides/mcp/).
 
 ## Config
 
@@ -170,5 +170,5 @@ uv sync --all-extras
 make format   # ruff format + ruff check --fix
 make lint     # ruff check + ruff format --check + mypy
 make test     # pytest with coverage
-make ci       # lint + test + docs-build (what GitHub Actions runs)
+make ci       # lint + test + docs-build + installed-wheel check
 ```

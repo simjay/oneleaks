@@ -36,7 +36,8 @@ Requires Python 3.11 or newer.
     ```python
     import oneleaks
 
-    result = oneleaks.scan("OPENAI_API_KEY=sk-proj-...\nemail=alice@example.com")
+    text = "OPENAI_API_KEY=sk-proj-" + "a" * 20 + "\nemail=alice@example.com"
+    result = oneleaks.scan(text)
 
     result.safe      # False
     result.risk      # "critical"
@@ -60,7 +61,7 @@ oneleaks.scan(Path("."))             # whole tree
 
     Wrap filesystem input in `Path(...)`. Guessing whether a string is a path or a payload would silently read files when you meant to scan text.
 
-Binary files and anything over 10 MB are skipped. Common noise directories like `.git/`, `node_modules/`, and `.venv/` are excluded automatically, and lockfiles are exempted from the two shape-only detectors. The full list is in [Configuration](configuration.md#fields).
+Directory scans skip binary files, files larger than 10 MiB, and directories such as `.git/`, `node_modules/`, and `.venv/`. Passing a file path directly reads that file regardless of size. For lockfiles, oneleaks skips the generic-assignment and entropy detectors. The full list is in [Configuration](configuration.md#fields).
 
 ## Sanitizing
 

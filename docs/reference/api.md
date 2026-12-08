@@ -15,11 +15,11 @@ oneleaks.git.scan_history(...)
 
 ## Scanning and sanitizing
 
-::: oneleaks.scanner.scan
+::: oneleaks.api.scan
 
-::: oneleaks.sanitizer.sanitize
+::: oneleaks.api.sanitize
 
-::: oneleaks.sanitizer.desanitize
+::: oneleaks.output.sanitizer.desanitize
 
 ## Git
 

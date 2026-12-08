@@ -25,14 +25,15 @@ rules:
     category: pii
     type: email
     severity: low
-    pattern: '(?:(?<=mailto:)|(?<!:))\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b'
+    scope: mailbox
+    pattern: '(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b'
     priority: 100
 
   - id: phone
     category: pii
     type: phone
     severity: low
-    pattern: '(?<!\d)(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}(?!\d)'
+    pattern: '(?<!\d)(?:\+1\d{10}|(?:\+?1[-. \t]?)?\(?\d{3}\)?[-. \t]\d{3}[-. \t]\d{4})(?!\d)'
     priority: 90
 
   - id: ssn
@@ -63,7 +64,9 @@ rules:
     category: pii
     type: ipv6
     severity: low
-    pattern: '\b(?:[A-Fa-f0-9]{1,4}:){2,7}[A-Fa-f0-9:]{1,4}\b'
+    # A non-hex identifier can introduce an address with a colon. A hex
+    # identifier could be its first hextet and must reach the validator intact.
+    pattern: '(?<![\w:])(?:(?![A-Fa-f0-9]+:)[A-Za-z_][\w-]{0,127}:)?(?P<value>(?=[A-Fa-f0-9:]{0,39}:)[A-Fa-f0-9:]{2,39}(?:\.\d{1,3}){0,3})(?![\w:]|\.\d)'
     validator: public_ipv6
     priority: 80
 
@@ -71,7 +74,8 @@ rules:
     category: pii
     type: iban
     severity: medium
-    pattern: '\b[A-Z]{2}\d{2}[A-Z0-9]{10,30}\b'
+    # Look ahead so a following four-character group can start a second IBAN.
+    pattern: '\b(?=(?P<value>[A-Z]{2}\d{2}(?:[A-Z0-9]{10,30}|(?: [A-Z0-9]{4}){2,7}(?: [A-Z0-9]{1,4})?))\b)'
     validator: iban
     priority: 100
 

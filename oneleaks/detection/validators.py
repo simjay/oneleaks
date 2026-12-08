@@ -148,6 +148,24 @@ def credit_card(value: str) -> bool:
     return False
 
 
+def iban_source_length(value: str) -> int:
+    """Return the source width of a grouped IBAN followed by a separate word.
+
+    Args:
+        value: A candidate in its original printed or compact representation.
+
+    Returns:
+        The published country length plus its grouping spaces when the next
+        character is a separator. Other candidates go to validation in full.
+    """
+    length = _IBAN_LENGTHS.get(value[:2].upper())
+    if length is not None and " " in value:
+        width = length + (length - 1) // 4
+        if value[width : width + 1] == " ":
+            return width
+    return len(value)
+
+
 def iban(value: str) -> bool:
     """Format + country-length + Mod-97 checksum validation."""
     candidate = "".join(value.split()).upper()

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from oneleaks.cli import main
+from oneleaks.entrypoints.cli import main
 
 
 class _FakeStdin:
@@ -24,6 +24,31 @@ def run_cli(argv, stdin_text="", monkeypatch=None, capsys=None):
 
 
 class TestScanCommand:
+    def test_fail_on_critical_uses_nested_configured_severity(self, tmp_path, capsys):
+        cfg = tmp_path / "policy.yaml"
+        cfg.write_text("severity_overrides: {credit-card: critical}")
+        source = tmp_path / "settings.env"
+        source.write_text('password="Blue!4111111111111111!72"')
+        assert (
+            main(["scan", str(source), "--config", str(cfg), "--fail-on", "critical", "--json"])
+            == 1
+        )
+        (finding,) = json.loads(capsys.readouterr().out)["findings"]
+        assert (finding["rule_id"], finding["severity"]) == ("generic-secret", "critical")
+
+    def test_short_password_is_fully_masked_in_all_reports(self, tmp_path, capsys):
+        source = tmp_path / "settings.env"
+        source.write_text("password=Foggy97")
+        report = tmp_path / "report.sarif"
+        assert main(["scan", str(source), "--sarif", str(report)]) == 1
+        human = capsys.readouterr().out
+        assert main(["scan", str(source), "--json"]) == 1
+        (finding,) = json.loads(capsys.readouterr().out)["findings"]
+        assert finding["preview"] == "****"
+        for output in (human, report.read_text()):
+            assert "****" in output
+            assert "Fogg" not in output and "y97" not in output
+
     def test_clean_text_exit_code_0(self, monkeypatch, capsys):
         code, out = run_cli(
             ["scan", "-"], stdin_text="hello world\n", monkeypatch=monkeypatch, capsys=capsys
@@ -77,10 +102,16 @@ class TestSanitizeCommand:
         assert "<EMAIL_1>" in out.out
         assert "alice@example.com" not in out.out
 
-    def test_sanitize_with_map_writes_restrictive_permissions(self, tmp_path: Path, capsys):
+    @pytest.mark.parametrize("existing", [False, True])
+    def test_sanitize_with_map_writes_restrictive_permissions(
+        self, tmp_path: Path, capsys, existing
+    ):
         f = tmp_path / "leak.txt"
         f.write_text("email=alice@example.com\n")
         map_path = tmp_path / "mapping.json"
+        if existing:
+            map_path.write_text("old contents")
+            map_path.chmod(0o644)
         code = main(["sanitize", str(f), "--map", str(map_path)])
         capsys.readouterr()
         assert code == 0
@@ -89,6 +120,24 @@ class TestSanitizeCommand:
         assert mode == 0o600
         payload = json.loads(map_path.read_text())
         assert payload["mapping"]["<EMAIL_1>"]["value"] == "alice@example.com"
+
+    def test_failed_map_write_preserves_previous_map(self, tmp_path, monkeypatch, capsys):
+        source = tmp_path / "input.txt"
+        source.write_text("alice@example.com")
+        destination = tmp_path / "map.json"
+        destination.write_text("previous map")
+
+        def fail_mid_write(payload, stream, **kwargs):
+            stream.write("partial output")
+            raise OSError("disk full")
+
+        monkeypatch.setattr(json, "dump", fail_mid_write)
+        assert main(["sanitize", str(source), "--map", str(destination)]) == 2
+        assert destination.read_text() == "previous map"
+        assert set(tmp_path.iterdir()) == {source, destination}
+        captured = capsys.readouterr()
+        assert captured.out == ""
+        assert "alice@example.com" not in captured.err
 
 
 class TestDesanitizeCommand:

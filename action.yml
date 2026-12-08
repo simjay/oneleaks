@@ -10,7 +10,7 @@ inputs:
     required: false
     default: "."
   version:
-    description: Version of oneleaks to install, e.g. "0.1.0". Defaults to latest.
+    description: Version of oneleaks to install, e.g. "0.2.0". Defaults to latest.
     required: false
     default: ""
   sarif-file:

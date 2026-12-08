@@ -1,0 +1,40 @@
+name: Verify
+
+on: workflow_call
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v4
+        with:
+          python-version: "3.11"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --locked --all-extras
+
+      - name: Check code, tests, documentation and installed wheel
+        env:
+          WHEEL_CHECK_DIST_DIR: ${{ runner.temp }}/distributions
+        run: make ci
+
+      - uses: actions/upload-pages-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: site/
+
+      - name: Upload tested distributions for a release
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: distributions
+          path: |
+            ${{ runner.temp }}/distributions/*.whl
+            ${{ runner.temp }}/distributions/*.tar.gz
+          if-no-files-found: error

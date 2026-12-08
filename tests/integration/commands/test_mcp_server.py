@@ -10,7 +10,7 @@ pytest.importorskip("mcp")
 
 from pathlib import Path
 
-from oneleaks.mcp_server import (
+from oneleaks.entrypoints.mcp_server import (
     desanitize_text,
     sanitize_text,
     scan_path,

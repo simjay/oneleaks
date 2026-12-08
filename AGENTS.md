@@ -4,7 +4,7 @@ Orientation for coding agents working in this repo. Humans: see [CONTRIBUTING.md
 
 ## What this is
 
-`oneleaks` is a pure-Python secret/PII scanner and sanitizer (`oneleaks/`), a CLI (`oneleaks scan`/`sanitize`/`desanitize`), and an MCP server (`oneleaks-mcp`). No ML, no network calls, no external binary except `git` (used only by `oneleaks/git.py`).
+`oneleaks` is a pure-Python secret/PII scanner and sanitizer (`oneleaks/`), a CLI (`oneleaks scan`/`sanitize`/`desanitize`), and an MCP server (`oneleaks-mcp`). No ML, no network calls, no external binary except `git` (used only by `oneleaks/inputs/git.py`).
 
 ## Setup
 
@@ -20,8 +20,8 @@ Base runtime dependency is PyYAML only. `--all-extras` additionally pulls in `do
 make format   # ruff format + ruff check --fix (run this before committing)
 make lint     # ruff check + ruff format --check + mypy (verify only, no mutation)
 make test     # pytest with coverage
-make ci       # lint + test + docs-build (exactly what GitHub Actions runs)
-make bench    # scripts/benchmark.py (observability only, not a gate)
+make ci       # lint + test + docs-build + wheel-check (exactly what GitHub Actions runs)
+make bench    # benchmarks/scan.py (observability only, not a gate)
 ```
 
 Run `make ci` before considering any change done. It must be clean.
@@ -29,26 +29,16 @@ Run `make ci` before considering any change done. It must be clean.
 ## Repo layout
 
 ```text
-oneleaks/               the package
-  scanner.py            orchestration: candidate generation -> overlap resolution -> findings
-                         (read this file first, everything else feeds into it)
-  detectors.py           regex / generic-assignment / entropy candidate generation, shared by
-                          secrets and PII alike (category-agnostic, no branching on it)
-  validators.py           luhn, iban, ssn, ipv4/ipv6, jwt, aba_routing structural checks
-  rules.py                rule loading (built-in YAML, custom YAML/JSON, Python rules)
-  secret_rules.py           owns builtin_rules/secrets.yaml's loading. Peer of pii_rules.py:
-                            same job, one per category, everything below rule-loading is shared
-  pii_rules.py               owns builtin_rules/pii.yaml's loading, plus the type -> rule_id
-                              map the `pii:` config toggle uses (derived from pii.yaml, not
-                              hand-maintained, so a new PII rule can't silently fail to toggle)
-  sanitizer.py             typed placeholders, referential consistency, mapping/desanitize
-  git.py                    scan_changed/staged/history (the one module that shells out)
-  cli.py                     argparse CLI
-  baseline.py                 baseline file read/write/filter (CLI-only, see cli.py --baseline)
-  mcp_server.py                  MCP tools (scan_text, scan_path, sanitize_text, desanitize_text)
-  config.py                       .oneleaks.yaml loading, strict unknown-field rejection
-  models.py                        Finding, ScanResult, Rule, etc.
-  builtin_rules/*.yaml               declarative secret/PII rules
+oneleaks/
+  api.py                public scan and sanitize orchestration
+  git.py                public Git scanning API
+  entrypoints/          CLI, MCP and CLI-only baseline handling
+  inputs/               text decoding, directory traversal, Git subprocesses
+  rules/                parser, registry, packaged YAML and PII toggle lookup
+  detection/            single-document scanner, detectors, validators, exclusions,
+                        overlap resolution and safe findings
+  output/               sanitization, restoration and SARIF
+  config.py, models.py, errors.py    shared types and configuration
 tests/                  top level = how a test runs; see tests/README.md
   unit/                   one function at a time, never calls scan()
     secrets/                detectors (entropy, generic assignment)
@@ -64,15 +54,15 @@ docs/                   published docs (mkdocs), grouped as the site nav is
   guides/                 cli, rules, sanitization, mcp
   advanced/               architecture (the pipeline stage by stage), concepts
   reference/              api, changelog
-scripts/benchmark.py    perf timing, not a test
+benchmarks/scan.py    perf timing, not a test
 ```
 
 ## Before changing detection logic, read `docs/advanced/architecture.md`
 
-Two orderings in `scanner.py::scan_text()` are load-bearing, not arbitrary, and have each caused a real bug when gotten wrong before:
+Two orderings in `detection/scanner.py::scan_text()` are load-bearing, not arbitrary, and have each caused a real bug when gotten wrong before:
 
 1. **Suppression runs before overlap resolution**, not after. Suppressing after resolution can make a narrowly rule-scoped `# oneleaks: allow <rule-id>` silently suppress a *different* rule's finding for the same span (the higher-priority rule was suppressed, but the lower-priority rule that would have caught it independently was already discarded during overlap resolution).
-2. **Structural-anchor rules (PEM/JWT/connection-string) outrank provider-specific and PII rules** (priority 110 vs. 90-100), because e.g. a connection-string password can look like an email's `local@domain` shape. This is also why secrets and PII can't be split into fully independent pipelines: `_resolve_overlaps()` needs both categories' candidates in one pool to resolve exactly this kind of cross-category collision. `secret_rules.py`/`pii_rules.py` own rule *loading* only; matching and overlap resolution stay shared, category-agnostic code in `detectors.py`/`scanner.py`.
+2. A credential assignment covers its complete literal when it strictly contains a match. Equal spans and other overlaps use priority. **Structural-anchor rules (PEM/JWT/connection-string) outrank provider-specific and PII rules** (priority 110 vs. 90-100), because e.g. a connection-string password can look like an email's `local@domain` shape. This is also why secrets and PII can't be split into fully independent pipelines: `resolve_overlaps()` needs both categories' candidates in one pool to resolve exactly this kind of cross-category collision. `rules/builtins.py` loads both YAML files; matching and overlap resolution stay shared, category-agnostic code in `detectors.py`/`scanner.py`.
 
 Also load-bearing: **every entry point that produces findings from a `Config` must go through `scan_text_with_config()`**, not call `scan_text()` directly. Three different call sites (`scan()`, `git.py`, `sanitizer.py`) each independently reimplemented "apply `disabled_rules`/`allow.paths`/`severity_overrides`" at different points and each one shipped with a bug where it forgot part of it. Don't add a fourth.
 

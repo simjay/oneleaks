@@ -38,7 +38,7 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://github.com/simjay/oneleaks"
-Documentation = "https://oneleaks.readthedocs.io/"
+Documentation = "https://simjay.github.io/oneleaks/"
 Repository = "https://github.com/simjay/oneleaks"
 Issues = "https://github.com/simjay/oneleaks/issues"
 Changelog = "https://github.com/simjay/oneleaks/blob/main/CHANGELOG.md"
@@ -62,8 +62,8 @@ mcp = [
 ]
 
 [project.scripts]
-oneleaks = "oneleaks.cli:main"
-oneleaks-mcp = "oneleaks.mcp_server:main"
+oneleaks = "oneleaks.entrypoints.cli:main"
+oneleaks-mcp = "oneleaks.entrypoints.mcp_server:main"
 
 [tool.hatch.version]
 path = "oneleaks/__init__.py"
@@ -81,6 +81,9 @@ dev = [
     "types-pyyaml>=6.0.12.20260724",
     "pre-commit>=3.8",
 ]
+
+[tool.mypy]
+disallow_untyped_defs = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

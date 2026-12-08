@@ -133,6 +133,41 @@ class TestYAMLRules:
             oneleaks.scan("text", rules=[str(rule_file)])
 
 
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"keywords": ["invoice"], "pattern": None},
+        {"validator": "misspelled"},
+        {"id": "generic-secret"},
+        {"id": "high-entropy-string"},
+        {"scope": "unknown"},
+        {"prioritiy": 90},
+        {"priority": True},
+    ],
+)
+def test_unusable_rule_rejected_at_registration(tmp_path, fields):
+    entry = {
+        "id": "invoice",
+        "category": "sensitive",
+        "type": "invoice",
+        "severity": "low",
+        "pattern": "INV",
+    }
+    path = tmp_path / "rules.yaml"
+    path.write_text(yaml.safe_dump({"rules": [entry | fields]}))
+    with pytest.raises(ConfigError):
+        oneleaks.scan("unrelated text", rules=[path])
+
+
+@pytest.mark.parametrize("document", ['{"rules":{}}', '{"rules":[null]}'])
+@pytest.mark.parametrize("extension", ["json", "yaml"])
+def test_rule_document_requires_a_list_of_mappings(tmp_path, extension, document):
+    path = tmp_path / f"bad.{extension}"
+    path.write_text(document)
+    with pytest.raises(ConfigError):
+        oneleaks.scan("text", rules=[path])
+
+
 class TestJSONRules:
     def test_custom_json_rule_detected(self, tmp_path: Path):
         rule_file = tmp_path / "company-rules.json"
@@ -184,3 +219,36 @@ class TestPythonRules:
         result = oneleaks.scan("here is MARK in text", rules=[SimpleRule()])
         finding = next(f for f in result.findings if f.rule_id == "simple-rule")
         assert finding.fingerprint.startswith("fnd_")
+
+
+def test_custom_scopes_preserve_source_coordinates(tmp_path):
+    path = tmp_path / "scopes.yaml"
+    path.write_text(
+        yaml.safe_dump(
+            {
+                "rules": [
+                    {
+                        "id": "ticket",
+                        "category": "sensitive",
+                        "type": "ticket",
+                        "severity": "low",
+                        "scope": "field_value",
+                        "keywords": ["ticket"],
+                        "pattern": r"^T-(?P<value>[0-9]{4})$",
+                    },
+                    {
+                        "id": "service-url",
+                        "category": "secret",
+                        "type": "service",
+                        "severity": "high",
+                        "scope": "url_scheme",
+                        "pattern": "service",
+                    },
+                ]
+            }
+        )
+    )
+    text = 'ticket="T-1234", order="T-5678" service://reader:Apricot-example-42!@host'
+    assert oneleaks.sanitize(text, rules=[path]).text == (
+        'ticket="T-<TICKET_1>", order="T-5678" service://reader:<SERVICE_1>@host'
+    )

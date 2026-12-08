@@ -72,6 +72,13 @@ def test_scan_text_over_real_stdio_clean_input():
     assert payload == {"safe": True, "risk": None, "findings": []}
 
 
+def test_short_password_preview_over_stdio():
+    payload = asyncio.run(_call_tool("scan_text", {"content": "password=Foggy97"}))
+    (finding,) = payload["findings"]
+    assert finding["rule_id"] == "generic-secret"
+    assert finding["preview"] == "****"
+
+
 async def _sanitize_then_desanitize_round_trip(text: str) -> str:
     async with (
         stdio_client(SERVER_PARAMS) as (read, write),

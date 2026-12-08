@@ -35,6 +35,7 @@ one side or the other.
 | `secrets/test_secret_rules.py` | Does each key and token format get found |
 | `pii/test_pii_rules.py` | Does each kind of personal data get found |
 | `scanning/test_scanner.py` | Files, folders, text encodings, rules switched off per file type |
+| `scanning/test_detection_spans.py` | Exact boundaries, nesting and preservation of surrounding text |
 | `scanning/test_git.py` | Changed, staged and committed content |
 | `output/test_sanitizer.py` | Blanking values out and putting them back |
 | `output/test_sarif.py` | The SARIF report GitHub reads |
@@ -47,6 +48,7 @@ one side or the other.
 
 | File | Covers |
 |---|---|
+| `check_wheel.py` | `make wheel-check` installs the built wheel in a fresh environment and exercises the CLI and MCP commands outside the checkout |
 | `test_cli_subprocess.py` | Runs the real command in a real folder and checks exit codes and output |
 | `test_mcp_stdio.py` | Starts the MCP server and talks to it the way a real client would |
 

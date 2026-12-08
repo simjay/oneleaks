@@ -52,6 +52,9 @@ def bench_text_sizes() -> None:
         mb = len(text.encode("utf-8")) / (1024 * 1024)
         print(f"    -> {mb / elapsed:.1f} MB/s" if elapsed > 0 else "    -> instant")
 
+    contacts = "contact=alice@example.com\n" * 4000
+    _time("4,000 email findings", lambda: oneleaks.scan(contacts))
+
     config_text = (
         "version: 1\nexclude:\n  - node_modules/**\npii:\n  email: true\n"
         f"# fake config comment\napi_key: sk-proj-{'a' * 30}\n"

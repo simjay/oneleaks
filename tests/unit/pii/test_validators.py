@@ -1,6 +1,6 @@
 import pytest
 
-from oneleaks import validators
+from oneleaks.detection import validators
 
 
 class TestLuhn:

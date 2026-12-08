@@ -1,23 +1,34 @@
 from helpers import rule_ids
 
 import oneleaks
-from oneleaks import secret_rules
+from oneleaks.rules import builtins
 
 
 class TestBuiltinEntries:
     def test_loads_all_secret_rules(self):
-        entries = secret_rules.builtin_entries()
+        entries = builtins.builtin_entries("secrets.yaml")
         ids = {e["id"] for e in entries}
         assert {"aws-access-key-id", "github-pat", "openai-api-key"} <= ids
 
     def test_every_entry_is_secret_category(self):
-        assert all(e["category"] == "secret" for e in secret_rules.builtin_entries())
+        assert all(e["category"] == "secret" for e in builtins.builtin_entries("secrets.yaml"))
 
 
 # --- The rules find what they are meant to find ---
 
 
 class TestProviderRules:
+    def test_password_previews_show_no_characters_even_for_long_values(self):
+        password = "Fixture7-Long-Phrase"
+        for text in (
+            f"password={password}",
+            f"https://service:{password}@host.invalid/",
+            f"postgres://service:{password}@localhost/db",
+        ):
+            (finding,) = oneleaks.scan(text).findings
+            assert text[finding.start : finding.end] == password
+            assert finding.preview == "****"
+
     def test_aws_access_key(self):
         result = oneleaks.scan("key = AKIAABCDEFGHIJKLMNOP")
         assert "aws-access-key-id" in rule_ids(result)
@@ -155,18 +166,12 @@ class TestProviderRules:
         assert len(findings) == 1
         assert text[findings[0].start : findings[0].end] == "a" * 39 + "/"
 
-    def test_openai_key_bounded_not_defeated_by_trailing_junk(self):
-        # Regression test: a naive fix (bound the quantifier but keep a
-        # trailing \b) makes this WORSE than the original bug: it goes
-        # from "over-matches" to "matches nothing at all", since a bounded
-        # quantifier can never backtrack to a valid \b position when the
-        # word-character run continues past the cap. Must still detect the
-        # key, bounded to a sane length rather than swallowing everything.
-        text = "sk-proj-" + "a" * 20 + "X" * 500
-        result = oneleaks.scan(text)
-        findings = [f for f in result.findings if f.rule_id == "openai-api-key"]
-        assert len(findings) == 1
-        assert findings[0].end - findings[0].start < 150
+    def test_overlong_token_never_reports_a_partial_provider_span(self):
+        value = "sk-proj-" + "a" * 520
+        assert "openai-api-key" not in rule_ids(oneleaks.scan(value))
+        assert oneleaks.sanitize(f"OPENAI_API_KEY={value}").text == (
+            "OPENAI_API_KEY=<GENERIC_CREDENTIAL_1>"
+        )
 
     def test_ordinary_code_has_no_findings(self):
         result = oneleaks.scan("def add(a, b):\n    return a + b\n")

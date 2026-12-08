@@ -1,5 +1,7 @@
 # Contributing to oneleaks
 
+Find source files, tests, docs and workflows in the [repository map](docs/reference/repository-layout.md).
+
 ## Setup
 
 ```bash
@@ -13,14 +15,14 @@ uv run pre-commit install
 make format   # ruff format + ruff check --fix (mutating)
 make lint     # ruff check + ruff format --check + mypy (verify only)
 make test     # pytest, with coverage
-make ci       # lint + test + docs-build (what CI runs)
+make ci       # lint + test + docs-build + wheel-check (what CI runs)
 ```
 
 `make ci` must pass before opening a PR. `pre-commit` runs a subset of the same checks automatically on `git commit`, including `oneleaks scan --staged` on the repo's own changes.
 
 ## Adding a built-in rule
 
-Built-in secret rules live in `oneleaks/builtin_rules/secrets.yaml`, PII rules in `oneleaks/builtin_rules/pii.yaml`. See [Custom Rules](docs/guides/rules.md) for the schema.
+Built-in secret rules live in `oneleaks/rules/secrets.yaml`, PII rules in `oneleaks/rules/pii.yaml`. See [Custom Rules](docs/guides/rules.md) for the schema.
 
 Every new rule needs:
 
@@ -102,3 +104,20 @@ report.
 ## Security issues
 
 Do not open a public issue for a security vulnerability. See [SECURITY.md](SECURITY.md).
+
+## Publishing the documentation
+
+Run `make docs-serve` to preview the site and `make ci` to check it locally.
+Select **Settings → Pages → Build and deployment → Source → GitHub Actions**
+once for the repository. Pull requests build the site in strict mode. After a
+successful run on `main`, CI uploads that same `site/` directory and the Pages
+job publishes it. The deployment URL appears in the `github-pages` environment.
+Use `make docs-deploy` with an authenticated GitHub CLI to rerun CI on `main`.
+
+## Publishing a release
+
+Pushing a version tag such as `v0.2.0` runs the same verification workflow as a
+pull request. It builds the wheel from the source distribution, installs the
+wheel in a fresh environment, and checks both console commands. After the checks
+pass, the release job downloads those exact distributions and publishes them
+through the `pypi` environment using trusted publishing.

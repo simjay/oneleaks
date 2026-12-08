@@ -26,7 +26,7 @@ Two more things are happening:
 
 ## Reversible sanitization
 
-By default nothing raw survives in the result. Pass `reveal=True` to opt into a mapping:
+`sanitize()` replaces detected values and leaves unmatched text as supplied. Pass `reveal=True` to keep a mapping for restoration:
 
 ```python
 result = oneleaks.sanitize(text, reveal=True)
@@ -38,18 +38,19 @@ restored = oneleaks.desanitize(result.text, result.mapping)
 assert restored == text
 ```
 
-`result.mapping` stays `None` unless you ask for it. This is the one deliberate exception to "no raw values by default," and it exists for the agent pattern below.
+`result.mapping` defaults to `None`.
 
-### Why reversibility matters for agents
+### Keeping mappings in the host
 
-An agent can work entirely on sanitized text, so the model never sees a real secret. The real value comes back only at the moment of acting:
+Have the application receive the original tool output and sanitize it before constructing the model request. In this example, `send_messages` is the model client. Only the sanitized text enters its transcript.
 
 ```python
-safe = oneleaks.sanitize(tool_output, reveal=True)
-agent.add_context(safe.text)                                  # model sees placeholders only
-...
-real = oneleaks.desanitize(agent_decision_text, safe.mapping)  # rehydrate right before use
+import oneleaks
+
+--8<-- "tests/integration/output/test_sanitizer.py:host-transcript"
 ```
+
+Keep the returned mapping in the host and restore values locally when an authorized action requires them. Omit `reveal=True` when restoration is unnecessary.
 
 ### Consistency across multiple calls
 
@@ -74,6 +75,6 @@ A value appearing in both outputs now reuses the same placeholder.
 
 ## Algorithm notes
 
-- Replacements run **right to left**, by descending start offset, so earlier replacements don't invalidate later offsets.
+- The sanitizer copies untouched source slices and inserts placeholders in source order, then joins the pieces once.
 - Overlapping findings are resolved *before* replacement. See [overlap resolution](../advanced/architecture.md#4-overlap-resolution).
-- `desanitize()` is a plain per-placeholder string replace. Placeholders missing from the input, or placeholder-shaped tokens missing from the mapping, are left alone rather than raising. Sanitized text often round-trips through a model that will not echo every placeholder verbatim.
+- `desanitize()` restores each mapped token in the supplied text once, preserving any literal tokens inside a restored value. Placeholders missing from the input, or placeholder-shaped tokens missing from the mapping, are left alone rather than raising. Sanitized text often round-trips through a model that will not echo every placeholder verbatim.

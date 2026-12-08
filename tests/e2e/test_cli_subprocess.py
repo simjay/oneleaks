@@ -235,6 +235,27 @@ class TestGitScanningViaSubprocess:
         assert "@" in history_scan.stdout  # commit SHA suffix
 
 
+def test_sarif_fingerprint_lifetime(tmp_path):
+    env = os.environ.copy()
+    env.pop("ONELEAKS_FINGERPRINT_KEY", None)
+    report = tmp_path / "report.sarif"
+
+    def fingerprint():
+        process = run_oneleaks(
+            ["scan", "-", "--sarif", str(report)],
+            cwd=tmp_path,
+            input_text="alice@example.com",
+            env=env,
+        )
+        assert process.returncode == 1
+        (finding,) = json.loads(report.read_text())["runs"][0]["results"]
+        return finding["partialFingerprints"]["oneleaksFingerprint/v1"]
+
+    assert fingerprint() != fingerprint()
+    env["ONELEAKS_FINGERPRINT_KEY"] = "fixture-key"
+    assert fingerprint() == fingerprint()
+
+
 class TestConfigDiscoveryFromRealCwd:
     def test_oneleaks_yaml_is_auto_discovered_and_custom_rule_fires(self, tmp_path: Path):
         (tmp_path / "custom-rules.yaml").write_text(
@@ -246,9 +267,11 @@ class TestConfigDiscoveryFromRealCwd:
             "    pattern: '\\bCTOK_[A-Za-z0-9]{8}\\b'\n"
         )
         (tmp_path / ".oneleaks.yaml").write_text("rule_paths:\n  - custom-rules.yaml\n")
-        (tmp_path / "app.py").write_text("token = CTOK_abcdefgh\n")
+        child = tmp_path / "src"
+        child.mkdir()
+        (child / "app.py").write_text("token = CTOK_abcdefgh\n")
 
-        result = run_oneleaks(["scan", "app.py"], cwd=tmp_path)
+        result = run_oneleaks(["scan", "app.py"], cwd=child)
         assert result.returncode == 1
         assert "company-token" in result.stdout
 

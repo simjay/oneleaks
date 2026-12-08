@@ -1,6 +1,31 @@
 import oneleaks
 
 
+# --8<-- [start:host-transcript]
+def summarize_tool_output(raw_output, send_messages):
+    result = oneleaks.sanitize(raw_output, reveal=True)
+    messages = [{"role": "user", "content": result.text}]
+    summary = send_messages(messages)
+    return summary, result.mapping  # retained by the host for local use
+
+
+# --8<-- [end:host-transcript]
+
+
+def test_documented_host_workflow_keeps_mapping_out_of_model_request():
+    transcript = []
+
+    def send_messages(messages):
+        transcript.extend(messages)
+        return "One contact found."
+
+    text = "email=alice@example.com"
+    summary, mapping = summarize_tool_output(text, send_messages)
+    assert transcript == [{"role": "user", "content": "email=<EMAIL_1>"}]
+    assert summary == "One contact found."
+    assert oneleaks.desanitize(transcript[0]["content"], mapping) == text
+
+
 class TestBasicSanitize:
     def test_replaces_secret_with_typed_placeholder(self):
         text = "OPENAI_API_KEY=sk-proj-" + "a" * 20
@@ -81,3 +106,18 @@ class TestOffsetSafety:
         assert "<OPENAI_API_KEY_1>" in result.text
         restored = oneleaks.desanitize(result.text, result.mapping)
         assert restored == text
+
+
+def test_restoration_does_not_expand_placeholders_inside_original_values():
+    text = 'password="prefix<CREDIT_CARD_1>suffix" card=4111111111111111'
+    result = oneleaks.sanitize(text, reveal=True)
+    assert result.text == 'password="<GENERIC_CREDENTIAL_1>" card=<CREDIT_CARD_1>'
+    assert oneleaks.desanitize(result.text, result.mapping) == text
+
+
+def test_restore_custom_seed_keys_with_punctuation():
+    mapping = {
+        "[name]": oneleaks.MappingEntry(value="literal [code]", rule_id="sample"),
+        "[code]": oneleaks.MappingEntry(value="sample-code", rule_id="sample"),
+    }
+    assert oneleaks.desanitize("[name] [code]", mapping) == "literal [code] sample-code"

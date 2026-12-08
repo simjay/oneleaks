@@ -57,7 +57,7 @@ class TestScanStaged:
 
         cfg = Config(disabled_rules=["openai-api-key"])
         result = git.scan_staged(cwd=str(repo), config=cfg)
-        assert result.safe
+        assert [f.rule_id for f in result.findings] == ["generic-secret"]
 
 
 class TestScanChanged:
@@ -130,7 +130,28 @@ class TestScanHistory:
 
         cfg = Config(disabled_rules=["openai-api-key"])
         result = git.scan_history(cwd=str(repo), config=cfg)
-        assert result.safe
+        assert [f.rule_id for f in result.findings] == ["generic-secret"]
+
+
+def test_git_paths_from_child_directory_use_config_root(repo):
+    child = repo / "src"
+    child.mkdir()
+    config = child / ".oneleaks.yaml"
+    config.write_text("allow: {paths: [ignored.txt]}")
+    (child / "ignored.txt").write_text("alice@example.com")
+    target = child / "contact.txt"
+    target.write_text("bob@example.com")
+    subprocess.run(["git", "add", "."], cwd=repo, check=True)
+
+    def check(result):
+        (finding,) = result.findings
+        assert (finding.path, finding.rule_id) == ("src/contact.txt", "email")
+        assert target.read_text()[finding.start : finding.end] == "bob@example.com"
+
+    check(git.scan_staged(cwd=str(child), config=config))
+    check(git.scan_changed(cwd=str(child), config=config))
+    subprocess.run(["git", "commit", "-qm", "add contacts"], cwd=repo, check=True)
+    check(git.scan_history(cwd=str(child), config=config))
 
 
 class TestGitScanningReadsTheSameEncodings:
@@ -162,3 +183,13 @@ class TestGitScanningReadsTheSameEncodings:
         (repo / "blob.bin").write_bytes(b"\x00\x01\x02\x03" * 64)
         self._stage(repo)
         assert git.scan_staged(cwd=str(repo)).findings == []
+
+
+@pytest.mark.parametrize("name", ["café.env", 'a"b.env', "first\nsecond.env"])
+def test_git_paths_reach_the_scanner(repo, name):
+    (repo / name).write_text("dbPassword=Garden-947!")
+    # Some filesystems normalize Unicode during enumeration.
+    expected = [p.name for p in repo.iterdir() if p.is_file()]
+    assert [f.path for f in git.scan_changed(cwd=str(repo)).findings] == expected
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+    assert [f.path for f in git.scan_staged(cwd=str(repo)).findings] == expected

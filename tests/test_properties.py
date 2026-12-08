@@ -14,11 +14,11 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from oneleaks.config import _KNOWN_TOP_LEVEL_KEYS, parse_config
+from oneleaks.detection.overlaps import Candidate, resolve_overlaps
+from oneleaks.detection.validators import iban, luhn
 from oneleaks.errors import ConfigError
 from oneleaks.models import Finding, Rule
-from oneleaks.sanitizer import sanitize_text
-from oneleaks.scanner import _Candidate, _resolve_overlaps
-from oneleaks.validators import iban, luhn
+from oneleaks.output.sanitizer import sanitize_text
 
 # --- Luhn -----------------------------------------------------------------------------------
 
@@ -156,7 +156,7 @@ def test_sanitize_preserves_gaps_and_replaces_each_span_once(text_and_spans):
 )
 def test_resolve_overlaps_is_non_overlapping_and_never_loses_to_a_weaker_candidate(specs):
     candidates = [
-        _Candidate(
+        Candidate(
             rule=Rule(id=f"r{i}", category="secret", type="t", severity="low", priority=priority),
             start=start,
             end=start + length,
@@ -164,7 +164,7 @@ def test_resolve_overlaps_is_non_overlapping_and_never_loses_to_a_weaker_candida
         for i, (start, length, priority) in enumerate(specs)
     ]
 
-    result = _resolve_overlaps(candidates)
+    result = resolve_overlaps(candidates)
 
     # 1. No two surviving candidates overlap.
     for a, b in itertools.combinations(result, 2):
@@ -209,3 +209,20 @@ def test_valid_known_fields_never_raise(exclude, disabled_rules, pii_email):
 def test_unknown_top_level_key_always_raises(key):
     with pytest.raises(ConfigError):
         parse_config(yaml.dump({key: True}))
+
+
+@given(
+    st.sampled_from(["dbPassword", "DB_PASSWORD", "service-password"]),
+    st.text(alphabet=string.ascii_letters + ' ()[]{}"\\', max_size=48),
+)
+def test_public_sanitizer_preserves_the_json_around_a_credential(key, fragment):
+    import json
+
+    import oneleaks
+
+    value = "fixture-7!" + fragment + "person@example.org"
+    text = json.dumps({"message": "Contact person@example.org", key: value})
+    expected = json.dumps({"message": "Contact <EMAIL_1>", key: "<GENERIC_CREDENTIAL_1>"})
+    result = oneleaks.sanitize(text, reveal=True)
+    assert result.text == expected
+    assert oneleaks.desanitize(result.text, result.mapping) == text

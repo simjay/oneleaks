@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from oneleaks.baseline import (
+from oneleaks.entrypoints.baseline import (
     filter_new,
     load_baseline,
     require_stable_fingerprint_key,

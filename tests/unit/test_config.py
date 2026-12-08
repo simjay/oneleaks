@@ -65,11 +65,23 @@ severity_overrides:
 
 
 class TestFieldShapeValidation:
-    """A field given the wrong YAML shape (e.g. a bare string where a list is
-    expected) must raise a clean ConfigError, not silently iterate the string
-    character-by-character or crash with a raw Python exception. See the
-    `_require_list_of_str`/`_require_mapping` docstrings in config.py.
-    """
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "[]",
+            "false",
+            "version: true",
+            "exclude: false",
+            "pii: []",
+            'pii: {email: "false"}',
+            "allow: {path: []}",
+            "severity_overrides: {email: []}",
+            "pii: {42: false}",
+        ],
+    )
+    def test_invalid_shape_is_an_error(self, text):
+        with pytest.raises(ConfigError):
+            parse_config(text)
 
     @pytest.mark.parametrize("field_name", ["exclude", "rule_paths", "disabled_rules"])
     def test_list_field_given_a_bare_string_is_rejected(self, field_name):

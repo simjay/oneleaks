@@ -37,8 +37,9 @@ result = oneleaks.scan(text, rules=["company-rules.yaml"])
 | `category` | yes | `secret`, `pii`, or `sensitive`. |
 | `type` | yes | Finding type. Drives the placeholder name: `company_api_key` → `<COMPANY_API_KEY_1>`. |
 | `severity` | yes | `low`, `medium`, `high`, or `critical`. |
-| `pattern` | one of these two | Regex. See the named-group tip below. |
-| `keywords` | one of these two | Words that must appear nearby for a match to count. |
+| `pattern` | yes | Regex. See the named-group tip below. |
+| `scope` | optional | `text` searches the source (default). `field_value` matches a complete assigned value. `url_scheme` matches the lowercase scheme and reports the password in its authority. `mailbox` searches text and excludes the `@` separating URI user information from the host. |
+| `keywords` | optional | Keywords belonging to the field or its free-text context. |
 | `validator` | optional | `luhn`, `credit_card`, `iban`, `ssn`, `ipv4`, `ipv6`, `public_ipv4`, `public_ipv6`, `jwt`, or `aba_routing`. |
 | `priority` | optional | Overlap-resolution tier. Higher wins a contested span. |
 
@@ -46,11 +47,19 @@ result = oneleaks.scan(text, rules=["company-rules.yaml"])
 
     Name a group `value` and the finding spans only that group, not the whole match.
 
-    That's how `connection-string-credential` flags only the password inside a URL, rather than the entire connection string.
+    For example, `ticket=(?P<value>[0-9]{8})` selects the eight digits and preserves the label. URL-scheme rules already return the password span.
 
-**Priority defaults:** 80 with a pattern, 60 for keyword-only. For context, built-in rules use 90-110, generic assignment uses 50, and entropy uses 10. See [overlap resolution](../advanced/architecture.md#4-overlap-resolution).
+A rule that identifies a whole sensitive field protects that literal even when
+a higher-priority rule recognizes an email or another value inside it. The
+outer finding takes the higher of its configured severity and those of its
+strictly contained matches. Identical spans still use priority to select a label.
 
-**Keywords** must appear within roughly 60 characters before the match, on the same line. They reduce false positives on generic patterns. They do not make matching faster.
+**Priority defaults:** 80 for a declarative rule. For context, built-in rules use 90-110, generic assignment uses 50, and entropy uses 10. See [overlap resolution](../advanced/architecture.md#4-overlap-resolution).
+
+**Keywords** in assignments match complete components of the owning field name.
+For example, `datadog` applies to `datadog_api_key`. A separate `commit` field
+on the same line has its own context. In free text, the scanner looks back up
+to 60 characters on the same line, stopping at the previous field.
 
 ## JSON rules
 

@@ -1,4 +1,4 @@
-PY := oneleaks tests scripts
+PY := oneleaks tests benchmarks
 
 # mkdocs-material prints an unconditional multi-line advocacy notice about
 # MkDocs 2.0 on every invocation (see material/templates/__init__.py: it
@@ -11,7 +11,7 @@ PY := oneleaks tests scripts
 export NO_MKDOCS_2_WARNING := true
 export DISABLE_MKDOCS_2_WARNING := true
 
-.PHONY: install format lint test bench build publish publish-test \
+.PHONY: install format lint test bench build wheel-check publish publish-test \
         docs-serve docs-build docs-deploy clean ci
 
 install:
@@ -31,10 +31,21 @@ test:
 	uv run pytest --cov=oneleaks --cov-report=term-missing
 
 bench:
-	uv run python scripts/benchmark.py
+	uv run python benchmarks/scan.py
 
 build:
 	uv build
+
+wheel-check:
+	@set -eu; \
+	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	dist_dir=$${WHEEL_CHECK_DIST_DIR:-$$tmp}; \
+	uv build --out-dir "$$dist_dir"; \
+	uv export --locked --no-dev --extra mcp --no-emit-project --no-hashes -o "$$tmp/constraints.txt" > /dev/null; \
+	uv venv --python "$$(uv run --locked python -c 'import sys; print(sys.executable)')" "$$tmp/venv"; \
+	set -- "$$dist_dir"/*.whl; test "$$#" -eq 1; \
+	uv pip install --python "$$tmp/venv/bin/python" -c "$$tmp/constraints.txt" "$$1[mcp]"; \
+	cd "$$tmp"; unset PYTHONPATH; venv/bin/python -I "$(CURDIR)/tests/e2e/check_wheel.py"
 
 # Manual/local publish fallback. Primary path is the tag-triggered GitHub
 # Actions trusted-publish workflow (.github/workflows/publish.yml), which
@@ -51,14 +62,11 @@ docs-serve:
 docs-build:
 	uv run mkdocs build --strict
 
-# Secondary docs host (GitHub Pages), the one actually driven by GitHub
-# Actions (.github/workflows/docs.yml). The primary host is Read the Docs,
-# which builds automatically from its own webhook once the repo is connected
-# there (see .readthedocs.yaml). No CI step can trigger that directly.
+# Publish the same artifact that passes CI on main.
 docs-deploy:
-	uv run mkdocs gh-deploy --force
+	gh workflow run ci.yml --ref main
 
 clean:
 	rm -rf dist build *.egg-info .pytest_cache .mypy_cache .ruff_cache .hypothesis site
 
-ci: lint test docs-build
+ci: lint test docs-build wheel-check

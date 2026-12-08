@@ -195,7 +195,9 @@ structural anchor  >  provider-specific  >  keyword-anchored generic
                   >  generic assignment  >  entropy-only
 ```
 
-Where two findings cover the same text, only the highest one is kept.
+Where two findings cover the same text, the highest priority supplies the label.
+An independently recognized credential field covers its whole literal when a
+second rule recognizes only part of it. See [the worked examples](architecture.md).
 
 This is also why secrets and PII cannot be scanned separately. A
 password inside a database address can look exactly like an email address, so

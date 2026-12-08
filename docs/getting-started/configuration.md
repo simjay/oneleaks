@@ -4,9 +4,9 @@ oneleaks reads an optional `.oneleaks.yaml` from your project root.
 
 The CLI looks in the current folder, then each folder above it, and uses the closest one it finds. So if you run a scan from a subfolder, it still picks up the project's config.
 
-Write `exclude` and `allow.paths` patterns relative to the config file itself, not to wherever you happen to be. oneleaks adjusts them for you when the scan starts in a different folder.
+Write path patterns relative to the configuration file. An `allow.paths` pattern matches the same file during a directory scan, a single-file scan, or sanitization. A literal directory name includes its descendants.
 
-!!! note "Only the CLI auto-discovers it"
+!!! note "The CLI and MCP server discover the config"
 
     The Python API never loads config on its own. You pass it explicitly with `scan(config=...)`, so library calls stay side-effect-free.
 
@@ -49,8 +49,8 @@ severity_overrides:
 | `version` | int | Config schema version. Currently `1`. |
 | `exclude` | globs | Files never read during directory scans. |
 | `pii` | name → bool | Turn individual PII detectors on or off. Unknown keys are rejected. |
-| `rule_paths` | paths | Extra YAML/JSON rule files to load alongside the built-ins. |
-| `allow.paths` | globs | Files are still scanned, but findings under these paths are dropped. |
+| `rule_paths` | paths | YAML/JSON rule files. Relative paths start in the directory containing the config file. |
+| `allow.paths` | globs | Skip detection for matching paths, including custom Python rules. |
 | `disabled_rules` | rule IDs | Rules to skip entirely, built-in or custom. |
 | `severity_overrides` | rule ID → severity | Change a rule's severity. One of `low`, `medium`, `high`, `critical`. |
 
@@ -69,13 +69,11 @@ Only those two detectors are skipped, not the whole file. A private-registry URL
 
 Available `pii` keys: `email`, `phone`, `ssn`, `credit_card`, `ipv4`, `ipv6`, `iban`, `imei`, `mac_address`, `bank_routing_number`.
 
-!!! tip "`exclude` and `allow.paths` are not the same"
+!!! tip "Choosing a path filter"
 
-    `exclude` skips reading the file at all. `allow.paths` scans it, then discards the findings.
+    Use `exclude` to skip reading matching files during directory traversal. Git scans and explicitly requested files bypass this traversal filter.
 
-    Use `exclude` for noise you never want touched. Use `allow.paths` for intentional content like test fixtures.
-
-    One caveat: `exclude` only applies to directory scans. Git-based scans (`--changed`, `--staged`, `--history`) consult `allow.paths` only.
+    Use `allow.paths` for intentional content such as test fixtures. The input reader can still read the file. The scanner checks its path before running any detector, so it produces no findings and sanitization preserves the original text.
 
 ## Path scoping
 

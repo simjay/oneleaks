@@ -3,8 +3,8 @@ import json
 import pytest
 
 import oneleaks
-from oneleaks import sarif
-from oneleaks.cli import main
+from oneleaks.entrypoints.cli import main
+from oneleaks.output import sarif
 
 MIXED = 'key = "sk-proj-' + "a" * 24 + '"\nemail = "alice@corp.com"\n'
 
@@ -46,7 +46,7 @@ class TestSarifDocument:
             region = result["locations"][0]["physicalLocation"]["region"]
             assert region["startLine"] >= 1 and region["startColumn"] >= 1
 
-    def test_fingerprints_let_github_dedup_across_runs(self, findings):
+    def test_results_include_a_partial_fingerprint(self, findings):
         for result in sarif.to_sarif(findings, version="0")["runs"][0]["results"]:
             assert result["partialFingerprints"]["oneleaksFingerprint/v1"]
 

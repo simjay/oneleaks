@@ -1,23 +1,39 @@
-# oneleaks
+# Scan and redact secrets and personal data
 
-A lightweight, **pure-Python** scanner and sanitizer for secrets and PII.
+Check a change before committing it, or redact a log before sharing it.
+It runs locally with Python 3.11 or later.
 
-It runs anywhere Python runs: local development, pre-commit hooks, CI, and agent
-workflows.
+[Install oneleaks](getting-started/quickstart.md){ .md-button .md-button--primary }
+[How scanning works](advanced/architecture.md)
+{: .home-actions }
 
-```python
-import oneleaks
+<figure class="redaction-example" markdown="1">
 
-result = oneleaks.scan("OPENAI_API_KEY=sk-proj-...\nemail=alice@example.com")
-if not result.safe:
-    for finding in result.findings:
-        print(finding.rule_id, finding.severity, finding.preview)
+```python title="Python"
+from pathlib import Path
+from oneleaks import sanitize
 
-safe = oneleaks.sanitize("OPENAI_API_KEY=sk-proj-...\nemail=alice@example.com")
-print(safe.text)
-# OPENAI_API_KEY=<OPENAI_API_KEY_1>
-# email=<EMAIL_1>
+print(sanitize(Path("input.json")).text)
 ```
+
+<div class="redaction-pair" markdown="1">
+
+```json title="input.json"
+{
+  "password": "amber dune (947)",
+  "owner": "alice@example.org"
+}
+```
+
+```json title="Sanitized output"
+{
+  "password": "<GENERIC_CREDENTIAL_1>",
+  "owner": "<EMAIL_1>"
+}
+```
+
+</div>
+</figure>
 
 ## What it finds
 
@@ -25,25 +41,7 @@ print(safe.text)
 |---|---|
 | **Secrets** | Provider API keys, private keys, JWTs, connection strings, generic credential assignments, high-entropy tokens |
 | **PII** | Email, phone, SSN, credit card, IPv4/IPv6, IBAN, IMEI, MAC address, routing numbers |
-| **Your own** | Custom YAML, JSON, or Python rules |
-
-Detection is deterministic: the same input always gives the same answer. No
-external binary, no network service, no ML model.
-
-## Why oneleaks
-
-**Pure Python.** `pip install oneleaks` and go. No Go binary, no Docker image.
-
-**One scanner for secrets *and* PII.** Most tools pick one. oneleaks does both
-in a single pass, so you get one report instead of two.
-
-**Sanitization is first-class.** `sanitize()` replaces each value with a typed,
-numbered placeholder like `<EMAIL_1>`, and can optionally export a reversible
-mapping.
-
-**Agent-friendly.** Fast enough to run on every agent turn, with JSON output,
-stdin/stdout piping, and `git.scan_changed()` for "what did the agent just
-touch?"
+| **Custom rules** | YAML or JSON patterns, or explicitly supplied Python rules |
 
 ## Where to go next
 
@@ -64,3 +62,4 @@ touch?"
 - [How Scanning & Sanitization Work](advanced/architecture.md): the pipeline, stage by stage
 - [Concepts](advanced/concepts.md): entropy, validators, fingerprinting, and the reasoning behind the design
 - [API Reference](reference/api.md): generated from docstrings
+- [Repository layout](reference/repository-layout.md): what each file and directory owns

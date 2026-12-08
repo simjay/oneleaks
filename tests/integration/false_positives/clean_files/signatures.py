@@ -11,5 +11,5 @@ def resolve(proxy):
     username, password = get_auth_from_url(proxy)
     return str(password)
 
-OPTIONS = {"secret": "shhhh, very secret"}
+OPTIONS = {"description": "shhhh, very secret"}
 MARKUP = '<label for="password">Password</label>'

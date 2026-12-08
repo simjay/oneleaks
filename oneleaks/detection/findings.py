@@ -13,6 +13,7 @@ import os
 import re
 import secrets
 
+from oneleaks.detection.overlaps import Candidate
 from oneleaks.models import Finding
 
 _SESSION_KEY: bytes | None = None
@@ -58,8 +59,15 @@ def _safe_preview(type_: str, value: str) -> str:
         digits = re.sub(r"\D", "", value)
         if len(digits) >= 4:
             return f"{'*' * (len(digits) - 4)}{digits[-4:]}"
-    if len(value) <= 6:
-        return "*" * len(value)
+    if type_ in {
+        "generic_credential",
+        "connection_string_credential",
+        "http_basic_auth_credential",
+    }:
+        return "****"
+    # A four-character prefix and three-character suffix may expose at most half the value.
+    if len(value) < 14:
+        return "****"
     return f"{value[:4]}****{value[-3:]}"
 
 
@@ -81,3 +89,36 @@ def finding_to_dict(f: Finding) -> dict:
         "fingerprint": f.fingerprint,
         "commit": f.commit,
     }
+
+
+def _offset_to_line_col(text: str, start: int) -> tuple[int, int]:
+    line = text.count("\n", 0, start) + 1
+    line_start = text.rfind("\n", 0, start) + 1
+    return line, start - line_start + 1
+
+
+def build_findings(
+    text: str, candidates: list[Candidate], path: str | None, fingerprint_key: bytes | None
+) -> list[Finding]:
+    """Build masked findings with offsets into the original decoded text."""
+    findings: list[Finding] = []
+    for c in candidates:
+        raw = text[c.start : c.end]
+        line, col = _offset_to_line_col(text, c.start)
+        fingerprint = _compute_fingerprint(c.rule.id, c.rule.category, raw, key=fingerprint_key)
+        findings.append(
+            Finding(
+                rule_id=c.rule.id,
+                category=c.rule.category,
+                type=c.rule.type,
+                severity=c.rule.severity,
+                start=c.start,
+                end=c.end,
+                path=path,
+                line=line,
+                column=col,
+                preview=_safe_preview(c.rule.type, raw),
+                fingerprint=fingerprint,
+            )
+        )
+    return findings

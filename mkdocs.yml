@@ -1,6 +1,6 @@
 site_name: oneleaks
 site_description: A lightweight, pure-Python sensitive-data scanner and sanitizer
-site_url: https://oneleaks.readthedocs.io/
+site_url: https://simjay.github.io/oneleaks/
 repo_url: https://github.com/simjay/oneleaks
 repo_name: simjay/oneleaks
 
@@ -30,6 +30,9 @@ theme:
     - content.code.copy
     - search.suggest
 
+extra_css:
+  - assets/home.css
+
 plugins:
   - search
   # Docs moved into folders. These keep every already-published URL working,
@@ -56,6 +59,8 @@ plugins:
             merge_init_into_class: true
 
 markdown_extensions:
+  - md_in_html
+  - attr_list
   - admonition
   - pymdownx.details
   - pymdownx.tabbed:
@@ -89,4 +94,5 @@ nav:
       - Concepts: advanced/concepts.md
   - Reference:
       - API Reference: reference/api.md
+      - Repository Layout: reference/repository-layout.md
       - Changelog: reference/changelog.md

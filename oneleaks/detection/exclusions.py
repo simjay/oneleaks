@@ -11,24 +11,7 @@ from __future__ import annotations
 import os
 import re
 
-DEFAULT_MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
-DEFAULT_EXCLUDED_DIR_NAMES = {
-    ".git",
-    "node_modules",
-    ".venv",
-    "venv",
-    "__pycache__",
-    "dist",
-    "build",
-    # Local tool caches. Gitignored, but a directory scan walks the filesystem
-    # regardless of git status, and cached artifacts here trip the entropy
-    # detector.
-    ".pytest_cache",
-    ".mypy_cache",
-    ".ruff_cache",
-    ".hypothesis",
-}
-
+from oneleaks.rules.builtins import HEURISTIC_RULE_IDS
 
 # Machine-generated dependency manifests, which are overwhelmingly base64
 # integrity hashes. Entropy cannot tell those from a credential.
@@ -59,12 +42,6 @@ DEFAULT_LOCKFILE_NAMES = frozenset(
     }
 )
 
-# The two detectors that fire on shape alone, with no vendor prefix or checksum
-# behind them. They are what has to come off in files full of random-looking
-# text.
-GUESSING_RULE_IDS = frozenset({"high-entropy-string", "generic-secret"})
-
-
 # SVG path data is a stream of coordinates, and four dot-separated numbers in a
 # row parse as an IPv4 address. Only ipv4 misfires here, so only ipv4 comes off.
 _DRAWING_FILE_TYPES = frozenset({".svg"})
@@ -77,7 +54,7 @@ def _rules_to_skip_for_file(path: str | None, disabled: frozenset[str]) -> froze
         return disabled
     name = os.path.basename(path)
     if name in DEFAULT_LOCKFILE_NAMES:
-        return disabled | GUESSING_RULE_IDS
+        return disabled | HEURISTIC_RULE_IDS
     if os.path.splitext(name)[1].lower() in _DRAWING_FILE_TYPES:
         return disabled | _RULES_TO_SKIP_IN_DRAWINGS
     return disabled
@@ -102,3 +79,23 @@ def _public_certificate_ranges(text: str) -> list[tuple[int, int]]:
         for m in _PEM_BLOCK_RE.finditer(text)
         if "PRIVATE KEY" not in m.group(1)
     ]
+
+
+_INLINE_ALLOW_RE = re.compile(r"#\s*oneleaks:\s*allow(?:\s+(?P<rule_id>[\w-]+))?", re.IGNORECASE)
+
+
+def _line_span(text: str, start: int) -> tuple[int, int]:
+    line_start = text.rfind("\n", 0, start) + 1
+    line_end = text.find("\n", start)
+    if line_end == -1:
+        line_end = len(text)
+    return line_start, line_end
+
+
+def is_suppressed(text: str, start: int, rule_id: str) -> bool:
+    line_start, line_end = _line_span(text, start)
+    m = _INLINE_ALLOW_RE.search(text, line_start, line_end)
+    if not m:
+        return False
+    scoped_id = m.group("rule_id")
+    return scoped_id is None or scoped_id == rule_id

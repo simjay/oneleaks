@@ -4,26 +4,45 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
+    uses: ./.github/workflows/checks.yml
+
+  pages:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/deploy-pages@v4
+        id: deployment
 
-      - uses: astral-sh/setup-uv@v4
-        with:
-          python-version: "3.11"
-          enable-cache: true
-
-      - name: Install dependencies
-        run: uv sync --all-extras
-
-      - name: Lint (ruff check, ruff format --check, mypy)
-        run: make lint
-
-      - name: Test
-        run: make test
-
-      - name: Build docs (strict)
-        run: make docs-build
+      - name: Trigger Read the Docs build (optional)
+        if: ${{ vars.RTD_PROJECT_SLUG != '' }}
+        env:
+          RTD_API_TOKEN: ${{ secrets.RTD_API_TOKEN }}
+          RTD_PROJECT_SLUG: ${{ vars.RTD_PROJECT_SLUG }}
+        run: |
+          if [ -z "$RTD_API_TOKEN" ]; then
+            echo "RTD_API_TOKEN not set, skipping RTD build trigger."
+            exit 0
+          fi
+          curl -fsS -X POST \
+            -H "Authorization: Token $RTD_API_TOKEN" \
+            "https://readthedocs.org/api/v3/projects/$RTD_PROJECT_SLUG/versions/latest/builds/"  # oneleaks: allow high-entropy-string

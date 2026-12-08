@@ -2,7 +2,7 @@
 
 oneleaks ships an [MCP](https://modelcontextprotocol.io/) server, so an agent runtime can call `scan`, `sanitize`, and `desanitize` directly as tools instead of shelling out to the CLI.
 
-It's the most direct way to run the "sanitize tool output before it reaches the model" workflow from [Sanitization](sanitization.md).
+An MCP client controls which tool arguments and results enter the model's transcript.
 
 ## Install
 
@@ -82,18 +82,6 @@ Reverses `sanitize_text(..., reveal=True)`:
 {"text": "email=alice@example.com"}
 ```
 
-## The agent pattern this enables
+## Keeping raw values out of the transcript
 
-An agent works entirely on sanitized text, so the model never sees a raw secret. The real value comes back only at the moment an action needs it:
-
-```text
-tool output
-     |
-scan_text / sanitize_text(reveal=True)
-     |
-agent works on sanitized text, decides on an action
-     |
-desanitize_text right before the action actually needs the real value
-```
-
-See [Sanitization](sanitization.md) for why this is reversible tokenization rather than one-way redaction, and what that means for protecting the mapping.
+Sanitize in the host before the original tool output reaches model context. A model-initiated `sanitize_text` call can already expose the original content in its arguments. With `reveal=True`, its response also carries the originals in the mapping. Forward only the sanitized `text` field. Keep the mapping and any restored output in the host. See the [tested host example](sanitization.md#keeping-mappings-in-the-host).

@@ -1,14 +1,8 @@
-"""Turning bytes on disk into scannable text.
-
-Deciding whether a file is text at all, working out its encoding, and reading
-a single file or a string of input. Walking a folder lives in scanner.py,
-beside the scanning it feeds.
-"""
+"""Decode binary inputs and read a single source as text."""
 
 from __future__ import annotations
 
 import codecs
-import fnmatch
 from pathlib import Path
 
 from oneleaks.errors import ScanError
@@ -30,7 +24,7 @@ _BOM_ENCODINGS: tuple[tuple[bytes, str], ...] = (
 )
 
 
-def _decode_text(data: bytes) -> str | None:
+def decode_text(data: bytes) -> str | None:
     """Decode scanned bytes to text, or None if they aren't readable text.
 
     The BOM check comes before the binary heuristic, not after: UTF-16 text is
@@ -55,13 +49,11 @@ def _decode_text(data: bytes) -> str | None:
         return None
 
 
-def _matches_any(relative_posix: str, patterns: tuple[str, ...]) -> bool:
-    return any(fnmatch.fnmatch(relative_posix, pattern) for pattern in patterns)
-
-
-def resolve_text_input(content, *, skip_unreadable: bool = False) -> tuple[str | None, str | None]:
+def resolve_text_input(
+    content: str | bytes | Path, *, skip_unreadable: bool = False
+) -> tuple[str | None, str | None]:
     """Resolve str/bytes/single-file-Path input to (text, path). Directories
-    are not supported here, use scan_path() directly for those.
+    are handled by the directory walker.
 
     With skip_unreadable=True (used by scan(), to match directory-scan's
     "skip binary files safely" default), a binary/undecodable file yields
@@ -72,14 +64,14 @@ def resolve_text_input(content, *, skip_unreadable: bool = False) -> tuple[str |
         if content.is_dir():
             raise ScanError("this operation does not support directory input; pass a file or text")
         data = content.read_bytes()
-        text = _decode_text(data)
+        text = decode_text(data)
         if text is None:
             if skip_unreadable:
                 return None, str(content)
             raise ScanError(f"cannot process binary file: {content}")
         return text, str(content)
     if isinstance(content, bytes):
-        text = _decode_text(content)
+        text = decode_text(content)
         if text is None:
             if skip_unreadable:
                 return None, None
