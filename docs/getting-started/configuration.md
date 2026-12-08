@@ -1,46 +1,14 @@
 # Configuration
 
-oneleaks reads an optional `.oneleaks.yaml` from your project root.
+Save this as `.oneleaks.yaml` in your project root to skip `vendor/` during directory scans. All other settings use their defaults.
 
-The CLI looks in the current folder, then each folder above it, and uses the closest one it finds. So if you run a scan from a subfolder, it still picks up the project's config.
-
-Write path patterns relative to the configuration file. An `allow.paths` pattern matches the same file during a directory scan, a single-file scan, or sanitization. A literal directory name includes its descendants.
-
-!!! note "The CLI and MCP server discover the config"
-
-    The Python API never loads config on its own. You pass it explicitly with `scan(config=...)`, so library calls stay side-effect-free.
-
-Unknown top-level fields are a hard error, not silently ignored.
-
-```yaml
+```yaml title=".oneleaks.yaml"
 version: 1
-
 exclude:
-  - "node_modules/**"
   - "vendor/**"
-
-pii:
-  email: true
-  phone: true
-  ssn: true
-  credit_card: true
-  ipv4: false   # not everyone considers IP addresses sensitive
-  ipv6: false
-  iban: true
-
-rule_paths:
-  - ".oneleaks/rules/company-rules.yaml"
-
-allow:
-  paths:
-    - "tests/fixtures/**"
-
-disabled_rules:
-  - datadog-api-key
-
-severity_overrides:
-  datadog-api-key: low
 ```
+
+The CLI and MCP server start in their working directory and use the closest `.oneleaks.yaml` they find there or in a parent. Path patterns are relative to the config file. In Python, pass the file explicitly with `scan(..., config=".oneleaks.yaml")`. Unknown top-level fields raise a configuration error.
 
 ## Fields
 
@@ -79,6 +47,32 @@ Available `pii` keys: `email`, `phone`, `ssn`, `credit_card`, `ipv4`, `ipv6`, `i
 
 There's no per-rule `include_paths` or `exclude_paths`. Path scoping is config-level only, through `exclude` and `allow.paths`.
 
+## Loading a custom rule
+
+To scan internal ticket IDs, first save this rule beside your `.oneleaks.yaml`.
+
+```yaml title="company-rules.yaml"
+rules:
+  - id: internal-ticket
+    category: sensitive
+    type: ticket_id
+    severity: medium
+    pattern: '\bTICKET-[0-9]{6}\b'
+```
+
+Then add this field to your existing `.oneleaks.yaml`.
+
+```yaml
+rule_paths:
+  - company-rules.yaml
+```
+
+```bash
+echo 'TICKET-482619' | oneleaks scan -
+```
+
+The command reports one medium-severity `internal-ticket` finding and exits with `1`. See [Custom rules](../guides/rules.md) for the full rule schema.
+
 ## Adopting oneleaks on an existing codebase
 
 A [baseline](#baselines) is the primary tool: snapshot today's findings, then fail only on new ones.
@@ -92,48 +86,36 @@ These compose well alongside it:
 
 ## Baselines
 
-A baseline records `(rule_id, path, fingerprint)` for findings your team has seen and decided not to block on yet.
+A baseline records the rule ID, path, and keyed fingerprint of each finding you have reviewed and accepted. Commit the baseline so developers and CI share the same list. Keep the fingerprint key in your secret store.
 
-It lets you turn oneleaks on for a repo that already has findings, with no flag-day: snapshot what exists today, and only new findings fail the build.
+### The stable-key requirement
 
-Baselines store **no raw values**, only rule IDs, paths, and HMAC fingerprints. They're safe to commit, and *should* be committed so the whole team and CI agree on what's accepted.
+Generate a random key once in your password manager. Use that same value for every baseline run, including CI. To load it into a Bash or Zsh session, run this command, paste the key, and press Enter. The key stays hidden as you type.
 
-**Create or refresh:**
+```bash
+read -rs ONELEAKS_FINGERPRINT_KEY && export ONELEAKS_FINGERPRINT_KEY
+```
+
+In CI, inject `ONELEAKS_FINGERPRINT_KEY` from the repository’s secret store. Without it, a baseline scan exits with `2`. Changing it gives the same values different fingerprints. Keep it private because a leaked key lets someone test guesses against fingerprints of low-entropy values. See [Fingerprinting](../advanced/architecture.md#fingerprinting).
+
+### Create or refresh a baseline
+
+First review the findings from `oneleaks scan .`. When you are ready to accept them, run this from the project root.
 
 ```bash
 oneleaks scan . --baseline .oneleaks-baseline.json --update-baseline
 ```
 
-This writes a full snapshot, not a merge. A finding that's gone because someone fixed the secret simply drops out on the next update, so accepted debt shrinks as it's paid down.
+This replaces the entire baseline with the current findings, including newly discovered ones. Findings that have been fixed drop out. Review the file’s diff before committing it.
 
-**Check against it** by omitting `--update-baseline`:
+### Check for new findings
 
 ```bash
 oneleaks scan . --baseline .oneleaks-baseline.json --fail-on high
 ```
 
-Only findings *not* in the baseline are reported or affect the exit code.
-
-### The stable-key requirement
-
-Baseline matching uses `Finding.fingerprint`, an HMAC keyed off a random value generated **fresh per process**, unless `ONELEAKS_FINGERPRINT_KEY` is set.
-
-Without a stable key, today's fingerprints would never match tomorrow's, or CI's, or a teammate's. The baseline would silently match nothing.
-
-So `--baseline` refuses to run until the variable is set, rather than failing quietly.
-
-!!! danger "Never commit the key next to the baseline"
-
-    Use the same key everywhere the baseline is read or written, and store it like any other shared secret: a password manager, or a CI secret store.
-
-    A leaked key makes every fingerprint in the baseline brute-forceable for low-entropy values like SSNs. See [Fingerprinting](../advanced/architecture.md#fingerprinting).
+This reports new findings at every severity and exits with `1` if any are high or critical. Omit `--fail-on high` to fail on any new finding.
 
 ### Baselines are a CLI concept
 
-`--baseline` is a CLI flag only. It is not a `.oneleaks.yaml` field or a `Config` option.
-
-That's deliberate. A baselined finding is **still a real secret** sitting in the code. Triaged, but not safe.
-
-Config filters like `allow.paths` apply to `scan()`, git scanning, **and** `sanitize()`, because an allowlisted path is treated as genuinely not sensitive. Routing baselines through the same path would have let a triaged-but-real secret stop being redacted, and reach sanitized output.
-
-Keeping `--baseline` CLI-only avoids that trap.
+A baseline affects what the scan command reports. A baselined secret still gets redacted by `sanitize()`. Use `allow.paths` only for content that should also pass through sanitization unchanged.
